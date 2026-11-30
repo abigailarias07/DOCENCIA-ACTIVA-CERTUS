@@ -50,14 +50,14 @@ body {
 
 .logo-certus {
     display: flex;
-    align-items: center;
+    margin-inline: auto;
     text-decoration: none;
 }
 
 .encabezado img {
     width: 145px;
     height: auto;
-    object-fit: contain;
+    filter: brightness(0) invert(1);
 }
 
 /* =========================================

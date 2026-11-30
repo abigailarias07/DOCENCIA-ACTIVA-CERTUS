@@ -54,7 +54,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const docente = datos.docente;
 
         // Llenar panel izquierdo
-        imgFoto.src = docente.foto || "img/icono-docente.png";
+        imgFoto.src = docente.foto || "../img/docente.png";
         txtNombre.textContent = docente.nombre;
         txtCorreo.textContent = docente.correo;
         txtDni.textContent = `DNI: ${docente.dni}`;

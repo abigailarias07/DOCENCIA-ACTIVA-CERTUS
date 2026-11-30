@@ -1,0 +1,16 @@
+{
+  "hosting": {
+    "site": "docencia-activa-certus",
+    "public": "hosting-public",
+    "predeploy": "node scripts/prepare-hosting.cjs"
+  },
+  "emulators": {
+    "hosting": {
+      "host": "127.0.0.1",
+      "port": 5000
+    },
+    "ui": {
+      "enabled": false
+    }
+  }
+}
