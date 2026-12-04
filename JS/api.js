@@ -1,6 +1,6 @@
 import { auth } from "./firebase-config.js";
 
-const productionApi = "";
+const productionApi = "https://api-production-b830a915.up.railway.app";
 const base = ["localhost", "127.0.0.1"].includes(location.hostname)
   ? "http://localhost:3000" : productionApi;
 
