@@ -48,10 +48,28 @@ export function createApi({ db, identity, origin, bootstrap }) {
     if (!row) throw fail(404, "Capacitación no disponible.");
     return row;
   };
-  const courseFields = (body) => {
+  function readLessons(body, editing = false) {
+    if (body.clases === undefined) return null;
+    let lessons;
+    try { lessons = JSON.parse(body.clases); }
+    catch { throw fail(400, "La lista de clases no es valida."); }
+    if (!Array.isArray(lessons) || !lessons.length || lessons.length > 100) {
+      throw fail(400, "Incluye entre 1 y 100 clases.");
+    }
+    const ids = new Set();
+    return lessons.map(lesson => {
+      if (!lesson || typeof lesson !== "object") throw fail(400, "Clase invalida.");
+      const id = editing && lesson.id != null ? integer(lesson.id) : null;
+      if (id && ids.has(id)) throw fail(400, "Hay clases repetidas.");
+      if (id) ids.add(id);
+      return { id, titulo: text(lesson.titulo, 150), video: youtube(lesson.video) };
+    });
+  }
+
+  const courseFields = (body, video) => {
     const estado = text(body.estado, 20);
     if (!["abierto", "cerrado"].includes(estado)) throw fail(400, "Estado inválido.");
-    return [text(body.titulo, 150), text(body.descripcion, 4000), youtube(body.video), estado,
+    return [text(body.titulo, 150), text(body.descripcion, 4000), video, estado,
       text(body.destinatario ?? "", 80, false)];
   };
   const saveImage = async (file) => {
@@ -207,7 +225,8 @@ export function createApi({ db, identity, origin, bootstrap }) {
     ok(res, { capacitaciones: rows.map((row) => courseView(req, row)) });
   });
   app.post("/api/capacitaciones", administrator, upload.single("portada"), async (req, res) => {
-    const fields = courseFields(req.body);
+    const lessons = readLessons(req.body) ?? [{ titulo: text(req.body.titulo, 150), video: youtube(req.body.video) }];
+    const fields = courseFields(req.body, lessons[0].video);
     const image = await saveImage(req.file);
     const transaction = await db.transaction("write");
     let id;
@@ -217,10 +236,10 @@ export function createApi({ db, identity, origin, bootstrap }) {
           VALUES (?,?,?,?,?,?,?)`, args: [...fields, image, req.user.id]
       });
       id = Number(result.lastInsertRowid);
-      await transaction.execute({
+      await transaction.batch(lessons.map((lesson, index) => ({
         sql: "INSERT INTO clases(curso_id,orden,titulo,video_url) VALUES (?,?,?,?)",
-        args: [id, 1, fields[0], fields[2]]
-      });
+        args: [id, index + 1, lesson.titulo, lesson.video]
+      })));
       await transaction.execute({
         sql: `INSERT INTO asignaciones(usuario_id,curso_id)
           SELECT id,? FROM usuarios WHERE rol='docente' AND activo=1 AND (?='todos' OR categoria=?)`,
@@ -240,15 +259,48 @@ export function createApi({ db, identity, origin, bootstrap }) {
   });
   app.put("/api/capacitaciones/:id", administrator, upload.single("portada"), async (req, res) => {
     const id = integer(req.params.id);
-    const fields = courseFields(req.body);
+    const lessons = readLessons(req.body, true);
     const previo = await courseAccess(req.user, id);
+    const fields = courseFields(req.body, lessons ? previo.video_url : youtube(req.body.video));
     const image = await saveImage(req.file);
-    await sql(`UPDATE capacitaciones SET titulo=?,descripcion=?,video_url=?,estado=?,destinatario=?,portada=COALESCE(?,portada)
-      WHERE id=?`, ...fields, image, id);
-    if (previo.video_url !== fields[2]) {
-      await sql("UPDATE clases SET video_url=? WHERE curso_id=? AND orden=1 AND video_url=?", fields[2], id, previo.video_url);
-    }
-    if (image && previo.portada) await sql("DELETE FROM archivos WHERE id=? AND NOT EXISTS (SELECT 1 FROM capacitaciones WHERE portada=?)", previo.portada, previo.portada);
+    const transaction = await db.transaction("write");
+    try {
+      await transaction.execute({
+        sql: `UPDATE capacitaciones SET titulo=?,descripcion=?,video_url=?,estado=?,destinatario=?,portada=COALESCE(?,portada)
+          WHERE id=?`, args: [...fields, image, id]
+      });
+      if (lessons) {
+        for (const lesson of lessons) {
+          if (lesson.id) {
+            const result = await transaction.execute({
+              sql: "UPDATE clases SET titulo=?,video_url=? WHERE curso_id=? AND id=?",
+              args: [lesson.titulo, lesson.video, id, lesson.id]
+            });
+            if (!result.rowsAffected) throw fail(400, "Una clase no pertenece a esta capacitación.");
+          } else {
+            await transaction.execute({
+              sql: `INSERT INTO clases(curso_id,orden,titulo,video_url)
+                SELECT ?,COALESCE(MAX(orden),0)+1,?,? FROM clases WHERE curso_id=?`,
+              args: [id, lesson.titulo, lesson.video, id]
+            });
+          }
+        }
+        await transaction.execute({
+          sql: `UPDATE capacitaciones SET video_url=(SELECT video_url FROM clases WHERE curso_id=? ORDER BY orden LIMIT 1)
+            WHERE id=?`, args: [id, id]
+        });
+      } else if (previo.video_url !== fields[2]) {
+        await transaction.execute({
+          sql: "UPDATE clases SET video_url=? WHERE curso_id=? AND orden=1 AND video_url=?",
+          args: [fields[2], id, previo.video_url]
+        });
+      }
+      if (image && previo.portada) await transaction.execute({
+        sql: "DELETE FROM archivos WHERE id=? AND NOT EXISTS (SELECT 1 FROM capacitaciones WHERE portada=?)",
+        args: [previo.portada, previo.portada]
+      });
+      await transaction.commit();
+    } finally { transaction.close(); }
     ok(res);
   });
   app.get("/api/capacitaciones/:id", async (req, res) => {
@@ -335,7 +387,10 @@ export function createApi({ db, identity, origin, bootstrap }) {
       AND NOT EXISTS (SELECT 1 FROM clases l WHERE l.curso_id=c.id AND NOT EXISTS
         (SELECT 1 FROM progreso p WHERE p.usuario_id=a.usuario_id AND p.curso_id=c.id AND p.clase_id=l.id))`,
     randomUUID(), req.user.nombre, req.user.id, id);
-    const certificate = await one("SELECT * FROM constancias WHERE usuario_id=? AND curso_id=?", req.user.id, id);
+    const certificate = await one(`SELECT co.* FROM constancias co WHERE co.usuario_id=? AND co.curso_id=?
+      AND NOT EXISTS (SELECT 1 FROM clases l WHERE l.curso_id=co.curso_id AND NOT EXISTS
+        (SELECT 1 FROM progreso p WHERE p.usuario_id=co.usuario_id AND p.curso_id=l.curso_id AND p.clase_id=l.id))`,
+    req.user.id, id);
     if (!certificate) throw fail(409, "Completa todas las clases para obtener la constancia.");
     ok(res, { constancia: certificate });
   });

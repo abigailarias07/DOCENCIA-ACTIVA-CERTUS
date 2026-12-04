@@ -25,40 +25,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     btnIrACrear.style.display = "none";
   }
 
-  const formClase = document.getElementById("gestionar-clase");
-  const clasesSelect = document.getElementById("clase-editar");
   const formAsignar = document.getElementById("asignar-curso");
   const formAviso = document.getElementById("notificar-curso");
   const estadoGestion = document.getElementById("estado-gestion");
-  const cursoEdicion = () => "/api/capacitaciones/" + document.getElementById("edit-id-curso").value;
-  let clases = [];
-
-  function seleccionarClase() {
-    const clase = clases.find(item => String(item.id) === clasesSelect.value);
-    formClase.elements.titulo.value = clase?.titulo ?? "";
-    formClase.elements.video.value = clase?.video_url ?? "";
-  }
-
+  const cursoEdicion = () => API_URL_CURSOS + "/" + document.getElementById("edit-id-curso").value;
   async function cargarGestion() {
-    const ruta = cursoEdicion();
-    const [{ clases: lecciones }, { docentes }] = await Promise.all([datos(ruta), datos("/api/docentes")]);
-    if (ruta !== cursoEdicion()) return;
-    clases = lecciones;
-    clasesSelect.replaceChildren(new Option("Nueva clase", ""), ...clases.map(clase => new Option(clase.titulo, clase.id)));
+    const { docentes } = await datos("/api/docentes");
     formAsignar.elements.docente.replaceChildren(new Option("Selecciona un docente", ""),
       ...docentes.filter(docente => docente.activo).map(docente => new Option(docente.nombre, docente.id)));
-    seleccionarClase();
   }
 
-  clasesSelect.addEventListener("change", seleccionarClase);
   for (const [form, enviar] of [
-    [formClase, async () => {
-      const id = clasesSelect.value;
-      await datos(cursoEdicion() + "/clases" + (id ? "/" + id : ""), json(id ? "PUT" : "POST", {
-        titulo: formClase.elements.titulo.value, video: formClase.elements.video.value
-      }));
-      await cargarGestion();
-    }],
     [formAsignar, () => datos(cursoEdicion() + "/asignaciones", json("POST", { usuarioId: formAsignar.elements.docente.value }))],
     [formAviso, async () => {
       await datos(cursoEdicion() + "/notificaciones", json("POST", { mensaje: formAviso.elements.mensaje.value }));
@@ -84,6 +61,39 @@ document.addEventListener("DOMContentLoaded", async () => {
   const modalEditar = document.getElementById("modal-editar-curso");
   const btnCerrarEditar = document.getElementById("btn-cerrar-editar");
   const formEditarCurso = document.getElementById("form-editar-curso");
+  const plantillaClase = document.getElementById("campos-clase");
+
+  function agregarClase(form, clase) {
+    const lista = form.querySelector("[data-clases]");
+    const fila = plantillaClase.content.firstElementChild.cloneNode(true);
+    fila.querySelector('[name="tituloClase"]').value = clase?.titulo ?? "";
+    fila.querySelector('[name="videoClase"]').value = clase?.video_url ?? "";
+    if (clase) fila.dataset.id = clase.id;
+    const quitar = fila.querySelector("[data-quitar-clase]");
+    if (clase) quitar.remove();
+    else quitar.addEventListener("click", () => {
+      if (lista.children.length > 1) fila.remove();
+    });
+    lista.append(fila);
+  }
+
+  function datosCurso(form) {
+    const body = new FormData(form);
+    body.delete("tituloClase");
+    body.delete("videoClase");
+    body.set("clases", JSON.stringify([...form.querySelector("[data-clases]").children].map(fila => ({
+      id: fila.dataset.id,
+      titulo: fila.querySelector('[name="tituloClase"]').value,
+      video: fila.querySelector('[name="videoClase"]').value
+    }))));
+    return body;
+  }
+
+  for (const form of [formNuevoCurso, formEditarCurso]) {
+    form.querySelector("[data-agregar-clase]").addEventListener("click", () => agregarClase(form));
+  }
+  agregarClase(formNuevoCurso);
+
   const tituloVisualizaciones = document.getElementById("titulo-visualizaciones");
   const listaDocentesVieron = document.getElementById("lista-docentes-vieron");
 
@@ -270,14 +280,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   formNuevoCurso.addEventListener("submit", async (e) => {
     e.preventDefault();
 
-    const destinatario = document.getElementById("destinatario-curso").value;
     const quiereNotificar = document.getElementById("notificar_docentes").checked;
 
-    // Regla solicitada: Si el creador pertenece a la misma escuela seleccionada,
-    // el backend usará creadorId para no auto-notificarlo a él mismo.
-    const formData = new FormData(formNuevoCurso);
-    formData.append("creadorId", usuarioActual.id);
-    formData.append("creadorCategoria", usuarioActual.categoria || "");
+    const formData = datosCurso(formNuevoCurso);
     formData.append("enviarNotificacion", quiereNotificar ? "1" : "0");
 
     const btnSubmit = formNuevoCurso.querySelector('button[type="submit"]');
@@ -294,6 +299,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (respuesta.ok && datos.exito) {
         alert("Capacitación subida correctamente.");
+        formNuevoCurso.reset();
+        formNuevoCurso.querySelector("[data-clases]").replaceChildren();
+        agregarClase(formNuevoCurso);
         vistaCrear.hidden = true;
         headerLista.hidden = false;
         vistaLista.hidden = false;
@@ -319,7 +327,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("edit-destinatario").value = curso.destinatario;
     document.getElementById("edit-titulo").value = curso.titulo;
     document.getElementById("edit-descripcion").value = curso.descripcion;
-    document.getElementById("edit-video").value = curso.video_url;
+    const editor = formEditarCurso.querySelector("[data-clases]");
+    const guardar = formEditarCurso.querySelector('[type="submit"]');
+    const agregar = formEditarCurso.querySelector("[data-agregar-clase]");
+    editor.replaceChildren();
+    guardar.disabled = agregar.disabled = true;
 
     // Limpiamos y consultamos la lista de docentes que visualizaron este curso
     tituloVisualizaciones.textContent = "DOCENTES QUE VISUALIZARON (Cargando...)";
@@ -327,6 +339,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     modalEditar.showModal();
     estadoGestion.textContent = "";
     cargarGestion().catch(error => { estadoGestion.textContent = error.message; });
+    try {
+      const { clases } = await datos(API_URL_CURSOS + "/" + curso.id);
+      if (cursoEdicion() !== API_URL_CURSOS + "/" + curso.id) return;
+      for (const clase of clases) agregarClase(formEditarCurso, clase);
+      if (!clases.length) agregarClase(formEditarCurso);
+      guardar.disabled = agregar.disabled = false;
+    } catch (error) {
+      estadoGestion.textContent = error.message;
+    }
 
     try {
       const respuesta = await solicitud(`${API_URL_CURSOS}/${curso.id}/visualizaciones`);
@@ -356,7 +377,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   formEditarCurso.addEventListener("submit", async (e) => {
     e.preventDefault();
     const cursoId = document.getElementById("edit-id-curso").value;
-    const formData = new FormData(formEditarCurso);
+    const guardar = formEditarCurso.querySelector('[type="submit"]');
+    const formData = datosCurso(formEditarCurso);
+    guardar.disabled = true;
 
     try {
       const respuesta = await solicitud(`${API_URL_CURSOS}/${cursoId}`, {
@@ -376,6 +399,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (error) {
       console.error("Error al actualizar curso:", error);
       alert("Error de conexión con el servidor.");
+    } finally {
+      guardar.disabled = false;
     }
   });
 

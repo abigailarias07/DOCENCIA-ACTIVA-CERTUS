@@ -221,18 +221,9 @@
 
 
                     <div class="campo-form">
-
-                        <label for="video-curso">
-                            Ingresa enlace del video (YouTube):
-                        </label>
-
-                        <input
-                            type="url"
-                            id="video-curso"
-                            name="video"
-                            placeholder="https://www.youtube.com/watch?v=..."
-                            required>
-
+                        <h3>Clases del curso</h3>
+                        <div data-clases></div>
+                        <button type="button" data-agregar-clase>AGREGAR CLASE</button>
                     </div>
 
 
@@ -375,17 +366,9 @@
 
 
                     <div class="campo-form">
-
-                        <label for="edit-video">
-                            Enlace del video (YouTube):
-                        </label>
-
-                        <input
-                            type="url"
-                            id="edit-video"
-                            name="video"
-                            required>
-
+                        <h3>Clases del curso</h3>
+                        <div data-clases></div>
+                        <button type="button" data-agregar-clase>AGREGAR CLASE</button>
                     </div>
 
 
@@ -399,13 +382,6 @@
                 <hr>
 
 
-                <form id="gestionar-clase">
-                    <h3>Clases</h3>
-                    <select id="clase-editar" aria-label="Clase"></select>
-                    <input name="titulo" aria-label="Título de la clase" placeholder="Título de la clase" maxlength="150" required>
-                    <input name="video" type="url" aria-label="Enlace de YouTube" placeholder="Enlace de YouTube" required>
-                    <button type="submit">GUARDAR CLASE</button>
-                </form>
                 <form id="asignar-curso">
                     <h3>Asignaciones</h3>
                     <select name="docente" aria-label="Docente" required></select>
@@ -503,5 +479,12 @@
 
     <script type="module" src="../JS/capacitaciones.js"></script>
 
+    <template id="campos-clase">
+        <div class="campo-form">
+            <label>Título de la clase <input name="tituloClase" maxlength="150" required></label>
+            <label>Video de YouTube <input name="videoClase" type="url" required></label>
+            <button type="button" data-quitar-clase>QUITAR CLASE NUEVA</button>
+        </div>
+    </template>
 </body>
 </html>

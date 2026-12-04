@@ -69,18 +69,55 @@ test("roles, assignments, images, notifications and durable completion", async t
     titulo: "Excel", descripcion: "Curso de prueba", video: "https://youtu.be/dQw4w9WgXcQ",
     estado: "abierto", destinatario: "administrador"
   })) form.set(key, value);
+  const legacy = await request("/capacitaciones", 201, "admin", "POST", form);
+  assert.equal((await request("/capacitaciones/" + legacy.id, 200, "admin")).clases.length, 1);
+  const video = "https://youtu.be/M7lc1UVf-VE";
+  form.delete("video");
+  form.set("clases", JSON.stringify([
+    { titulo: "Fundamentos", video },
+    { titulo: "Practica", video: "https://youtu.be/dQw4w9WgXcQ" }
+  ]));
   const { id } = await request("/capacitaciones", 201, "admin", "POST", form);
   const course = "/capacitaciones/" + id;
   await request(course, 404, "docente");
   await request(course + "/asignaciones", 200, "admin", "POST", { usuarioId: "docente" });
   await request(course + "/asignaciones", 200, "admin", "POST", { usuarioId: "docente" });
-  await request(course + "/clases", 200, "admin", "POST", { titulo: "Otra clase", video: "https://youtu.be/dQw4w9WgXcQ" });
+  const initial = (await request(course, 200, "docente")).clases;
+  assert.deepEqual(initial.map(clase => clase.titulo), ["Fundamentos", "Practica"]);
+  assert.notEqual(initial[0].video_url, initial[1].video_url);
+  const complete = clase => request(course + "/clases/" + clase.id + "/progreso", 200, "docente", "PUT");
+  await complete(initial[0]);
+  assert.equal((await request("/capacitaciones", 200, "docente")).capacitaciones[0].progreso, 50);
+  await close();
+  db.close();
+  db = createClient({ url });
+  await start();
+  const recovered = (await request(course, 200, "docente")).clases;
+  assert.ok(recovered[0].completada);
+  assert.equal(recovered[1].completada, null);
+  form.set("titulo", "Excel editado");
+  form.set("clases", JSON.stringify([{ id: 999999, titulo: "Ajena", video }]));
+  await request(course, 400, "admin", "PUT", form);
+  assert.equal((await request(course, 200, "admin")).curso.titulo, "Excel");
+  form.set("clases", JSON.stringify([
+    { id: initial[0].id, titulo: "Fundamentos editados", video },
+    { titulo: "Ejercicio", video },
+    { titulo: "Cierre", video }
+  ]));
+  await request(course, 200, "admin", "PUT", form);
+  assert.equal((await request("/capacitaciones", 200, "docente")).capacitaciones[0].progreso, 25);
   await request(course, 404, "otro");
   const { clases } = await request(course, 200, "docente");
+  assert.deepEqual(clases.map(clase => clase.titulo), ["Fundamentos editados", "Practica", "Ejercicio", "Cierre"]);
+  assert.equal(clases[0].id, initial[0].id);
+  assert.ok(clases[0].completada);
   await request(course + "/constancia", 409, "docente", "POST");
   await request(course + "/visualizar", 200, "docente", "POST");
   assert.equal((await request(course + "/visualizaciones", 200, "admin")).visualizaciones.length, 1);
-  for (const clase of clases) await request(course + "/clases/" + clase.id + "/progreso", 200, "docente", "PUT");
+  for (const clase of clases.slice(1, -1)) await complete(clase);
+  assert.equal((await request("/capacitaciones", 200, "docente")).capacitaciones[0].progreso, 75);
+  await request(course + "/constancia", 409, "docente", "POST");
+  await complete(clases.at(-1));
   const { notificaciones } = await request("/notificaciones", 200, "docente");
   assert.equal(notificaciones.length, 1);
   await request("/notificaciones/" + notificaciones[0].id, 404, "otro", "PATCH");
@@ -100,6 +137,11 @@ test("roles, assignments, images, notifications and durable completion", async t
   await start();
   const second = await request(course + "/constancia", 200, "docente", "POST");
   assert.equal(first.constancia.codigo, second.constancia.codigo);
+  await request(course + "/clases", 200, "admin", "POST", { titulo: "Anexo posterior", video });
+  await request(course + "/constancia", 409, "docente", "POST");
+  const updated = (await request(course, 200, "docente")).clases;
+  await complete(updated.at(-1));
+  assert.equal((await request(course + "/constancia", 200, "docente", "POST")).constancia.codigo, first.constancia.codigo);
   assert.equal((await request("/capacitaciones", 200, "docente")).capacitaciones[0].progreso, 100);
   await request("/docentes/docente/estado", 200, "admin", "PATCH", { activo: 0 });
   await request("/me", 401, "docente");

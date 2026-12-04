@@ -342,7 +342,10 @@ async function cursoActual() {
     actualizarAvance("#barra-curso", "#porcentaje-curso", avance());
     $("#lista-lecciones").replaceChildren(...clases.map(clase => {
       const item = elemento("li");
-      item.append(enlace(clase.titulo, leccion(id, clase.id)));
+      const claseLink = enlace(clase.titulo, leccion(id, clase.id));
+      claseLink.classList.remove("boton");
+      claseLink.append(elemento("small", clase.completada ? "Completada" : "Pendiente"));
+      item.append(claseLink);
       return item;
     }));
     $("#ver-clase").hidden = !clases.length;
