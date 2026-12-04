@@ -107,6 +107,7 @@ p { margin-top: 0; }
 .estado { display: inline-flex; width: fit-content; padding: 3px 12px; margin-bottom: 16px; border-radius: 20px; background: #e1e8f4; color: var(--azul); font-size: 13px; font-weight: 700; }
 .estado.completo { background: #dff4e8; color: var(--verde); }
 .tarjeta-curso .boton { margin-top: auto; }
+.tarjeta-curso .boton + .boton { margin-top: 8px; }
 .panel { padding: 24px; }
 .panel + .panel { margin-top: 18px; }
 .vacio { max-width: 680px; margin: 40px auto; text-align: center; }
@@ -194,9 +195,32 @@ p { margin-top: 0; }
 }
 
 /* 8. IMPRESIÓN DE CONSTANCIAS */
+@page constancia {
+    size: A4 landscape;
+    margin: 12mm;
+}
+
 @media print {
     .encabezado, .pie, .volver, .no-imprimir, .contenedor > h1, .contenedor > .descripcion { display: none !important; }
     body { background: white; }
     .contenedor { width: 100%; margin: 0; }
-    .constancia { margin: 0 auto; page-break-inside: avoid; }
+    body:has(.constancia) { page: constancia; display: block; min-height: 0; }
+    .constancia {
+        display: grid;
+        align-content: center;
+        gap: 3mm;
+        max-width: none;
+        min-height: 184mm;
+        margin: 0 auto;
+        padding: 12mm 18mm;
+        break-inside: avoid;
+        font-size: 14pt;
+        overflow-wrap: anywhere;
+    }
+    .constancia img { width: 52mm; height: auto; margin: 0 auto 3mm; }
+    .constancia h2 { margin: 0; font-size: 28pt; line-height: 1.2; }
+    .constancia p { margin: 0; }
+    .constancia .nombre { margin: 0; font-size: 26pt; }
+    .constancia .curso { font-size: 20pt; }
+    .constancia .aviso-constancia { margin-top: 3mm; font-size: 10pt; }
 }
