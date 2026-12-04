@@ -1,3 +1,4 @@
+import { solicitarAdmin, solicitud, imagenPrivada, datos, json } from "./api.js";
 import { auth } from "./firebase-config.js";
 import {
   EmailAuthProvider,
@@ -7,20 +8,16 @@ import {
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 
-// URL de tu API REST para perfil, foto y cambio de clave en MySQL
-const API_URL_ADMIN = "http://localhost:3000/api/usuarios";
+const API_URL_ADMIN = "/api/usuarios";
 
 document.addEventListener("DOMContentLoaded", async () => {
   // =========================================================
   // 1. VERIFICAR SESIÓN ACTIVA DEL ADMINISTRADOR
   // =========================================================
-  const sesionRaw = localStorage.getItem("usuario_certus") || sessionStorage.getItem("usuario_certus");
-  if (!sesionRaw) {
-    window.location.href = "login.html";
-    return;
-  }
+  const perfil = await solicitarAdmin();
+  if (!perfil) return;
 
-  const usuarioSesion = JSON.parse(sesionRaw);
+  const usuarioSesion = perfil;
 
   // Referencias del DOM
   const txtNombre = document.getElementById("admin-nombre");
@@ -38,7 +35,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const mensajeClave = document.getElementById("mensaje-clave");
 
   // =========================================================
-  // 2. MOSTRAR DATOS DEL ADMINISTRADOR (SESIÓN + MYSQL)
+  // 2. MOSTRAR DATOS DEL ADMINISTRADOR (API)
   // =========================================================
   txtNombre.textContent = usuarioSesion.nombre || "Administrador Certus";
   txtCorreo.textContent = usuarioSesion.correo || "";
@@ -46,24 +43,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     txtDni.textContent = `DNI: ${usuarioSesion.dni}`;
   }
   if (usuarioSesion.foto && imgFoto) {
-    imgFoto.src = usuarioSesion.foto;
+    await imagenPrivada(imgFoto, usuarioSesion.foto);
   }
 
-  try {
-    const respuesta = await fetch(`${API_URL_ADMIN}/${usuarioSesion.id}`);
-    const datos = await respuesta.json();
-
-    if (respuesta.ok && datos.exito) {
-      txtNombre.textContent = datos.usuario.nombre;
-      txtCorreo.textContent = datos.usuario.correo;
-      txtDni.textContent = `DNI: ${datos.usuario.dni || "No registrado"}`;
-      if (datos.usuario.foto && imgFoto) {
-        imgFoto.src = datos.usuario.foto;
-      }
-    }
-  } catch (error) {
-    console.warn("No se pudo sincronizar datos extra con MySQL, usando datos de sesión.");
-  }
+  const formPerfil = document.getElementById("form-perfil-admin");
+  formPerfil.elements.nombre.value = usuarioSesion.nombre;
+  formPerfil.elements.dni.value = usuarioSesion.dni;
+  formPerfil.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const status = formPerfil.querySelector("[role=status]");
+    const nombre = formPerfil.elements.nombre.value.trim();
+    const dni = formPerfil.elements.dni.value.trim();
+    try {
+      await datos("/api/me", json("PATCH", { nombre, dni }));
+      txtNombre.textContent = nombre;
+      txtDni.textContent = "DNI: " + (dni || "No registrado");
+      status.textContent = "Perfil guardado.";
+    } catch (error) { status.textContent = error.message; }
+  });
 
   // =========================================================
   // 3. CAMBIAR FOTO DE PERFIL DESDE EL COMPUTADOR
@@ -83,34 +80,22 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
       }
 
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const fotoBase64 = ev.target.result;
-        imgFoto.src = fotoBase64;
-
-        usuarioSesion.foto = fotoBase64;
-        if (localStorage.getItem("usuario_certus")) {
-          localStorage.setItem("usuario_certus", JSON.stringify(usuarioSesion));
-        } else {
-          sessionStorage.setItem("usuario_certus", JSON.stringify(usuarioSesion));
-        }
-      };
-      reader.readAsDataURL(archivo);
-
       const formData = new FormData();
       formData.append("foto", archivo);
 
       try {
-        const respuesta = await fetch(`${API_URL_ADMIN}/${usuarioSesion.id}/foto`, {
+        const respuesta = await solicitud(`${API_URL_ADMIN}/${usuarioSesion.id}/foto`, {
           method: "PUT",
           body: formData
         });
         const datos = await respuesta.json();
         if (respuesta.ok && datos.exito && datos.fotoUrl) {
-          imgFoto.src = datos.fotoUrl;
+          await imagenPrivada(imgFoto, datos.fotoUrl);
+        } else {
+          alert(datos.mensaje || "No se pudo guardar la foto.");
         }
       } catch (error) {
-        console.warn("Foto actualizada en vista local (servidor MySQL aún apagado).");
+        console.warn("No se pudo actualizar la fotografía.");
       }
     });
   }
@@ -129,7 +114,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   // =========================================================
-  // 5. ACTUALIZAR CONTRASEÑA EN FIREBASE Y SINCRONIZAR MYSQL
+  // 5. ACTUALIZAR CONTRASEÑA EN FIREBASE
   // =========================================================
   formCambiarClave.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -172,16 +157,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         await reauthenticateWithCredential(userFirebase, credencial);
         await updatePassword(userFirebase, claveNueva);
 
-        // 2. Sincronizar con MySQL si el servidor está encendido (no bloquea si está apagado)
-        try {
-          await fetch(`${API_URL_ADMIN}/${usuarioSesion.id}/password`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ claveActual, claveNueva })
-          });
-        } catch (errApi) {
-          console.warn("Contraseña actualizada en Firebase (servidor MySQL aún apagado).");
-        }
 
         mensajeClave.style.color = "#28a745";
         mensajeClave.textContent = "¡Contraseña actualizada correctamente!";

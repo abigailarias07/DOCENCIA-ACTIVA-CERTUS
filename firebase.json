@@ -5,12 +5,13 @@
     "predeploy": "node scripts/prepare-hosting.cjs"
   },
   "emulators": {
+    "auth": { "host": "127.0.0.1", "port": 9099 },
     "hosting": {
       "host": "127.0.0.1",
       "port": 5000
     },
     "ui": {
-      "enabled": false
+      "enabled": true
     }
   }
 }

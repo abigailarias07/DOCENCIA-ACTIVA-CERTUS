@@ -1,15 +1,13 @@
-// URL base de tu API REST para consultar y actualizar un docente específico
-const API_URL_DOCENTES = "http://localhost:3000/api/docentes";
+import { solicitarAdmin, solicitud, imagenPrivada, datos, json } from "./api.js";
+const escapar = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const API_URL_DOCENTES = "/api/docentes";
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
   // =========================================================
   // 1. PROTECCIÓN DE RUTA (SOLO ADMINISTRADORES)
   // =========================================================
-  const sesion = localStorage.getItem("usuario_certus") || sessionStorage.getItem("usuario_certus");
-  if (!sesion) {
-    window.location.href = "login.html";
-    return;
-  }
+  const perfil = await solicitarAdmin();
+  if (!perfil) return;
 
   // =========================================================
   // 2. OBTENER EL ID DEL DOCENTE DESDE LA URL (?id=...)
@@ -17,11 +15,25 @@ document.addEventListener("DOMContentLoaded", () => {
   const params = new URLSearchParams(window.location.search);
   const docenteId = params.get("id");
 
+  const formPerfil = document.getElementById("editar-perfil-docente");
+
   if (!docenteId) {
     alert("No se seleccionó ningún docente.");
     window.history.back();
     return;
   }
+
+  formPerfil.addEventListener("submit", async event => {
+    event.preventDefault();
+    const status = formPerfil.querySelector("[role=status]");
+    try {
+      await datos(API_URL_DOCENTES + "/" + encodeURIComponent(docenteId), json("PATCH", {
+        nombre: formPerfil.elements.nombre.value, dni: formPerfil.elements.dni.value
+      }));
+      await cargarDetalleDocente();
+      status.textContent = "Perfil guardado.";
+    } catch (error) { status.textContent = error.message; }
+  });
 
   // Referencias del DOM
   const btnCerrarVer = document.getElementById("btn-cerrar-ver");
@@ -43,24 +55,26 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // =========================================================
-  // 3. CARGAR DATOS DEL DOCENTE Y SUS CAPACITACIONES (MYSQL)
+  // 3. CARGAR DATOS DEL DOCENTE Y SUS CAPACITACIONES (API)
   // =========================================================
   async function cargarDetalleDocente() {
     try {
-      const respuesta = await fetch(`${API_URL_DOCENTES}/${docenteId}`);
+      const respuesta = await solicitud(`${API_URL_DOCENTES}/${encodeURIComponent(docenteId)}`);
       const datos = await respuesta.json();
 
       if (respuesta.ok && datos.exito) {
         const docente = datos.docente;
+        formPerfil.elements.nombre.value = docente.nombre;
+        formPerfil.elements.dni.value = docente.dni;
 
         // Llenar panel izquierdo
-        imgFoto.src = docente.foto || "../img/docente.png";
+        await imagenPrivada(imgFoto, docente.foto);
         txtNombre.textContent = docente.nombre;
         txtCorreo.textContent = docente.correo;
         txtDni.textContent = `DNI: ${docente.dni}`;
 
         // Configurar el estado inicial del botón Deshabilitar/Habilitar
-        // Asumimos que en MySQL 1 = activo y 0 = deshabilitado
+        // La API indica que 1 = activo y 0 = deshabilitado
         estadoActivoActual = Boolean(docente.activo);
         actualizarBotonEstado(estadoActivoActual);
 
@@ -101,7 +115,7 @@ document.addEventListener("DOMContentLoaded", () => {
     btnEstadoPerfil.disabled = true;
 
     try {
-      const respuesta = await fetch(`${API_URL_DOCENTES}/${docenteId}/estado`, {
+      const respuesta = await solicitud(`${API_URL_DOCENTES}/${encodeURIComponent(docenteId)}/estado`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json"
@@ -152,8 +166,8 @@ document.addEventListener("DOMContentLoaded", () => {
           "beforeend",
           `
           <article class="capacitacion-asignado">
-            <h4>${curso.titulo}</h4>
-            <img src="${curso.imagen || 'img/curso_excel.png'}" alt="${curso.titulo}" width="80">
+            <h4>${escapar(curso.titulo)}</h4>
+            <img src="../img/curso_excel.png" alt="Portada" width="80">
           </article>
           `
         );
@@ -170,8 +184,8 @@ document.addEventListener("DOMContentLoaded", () => {
           "beforeend",
           `
           <article class="capacitaciones-progreso">
-            <h4>${curso.titulo}</h4>
-            <img src="${curso.imagen || 'img/curso_excel.png'}" alt="${curso.titulo}" width="80">
+            <h4>${escapar(curso.titulo)}</h4>
+            <img src="../img/curso_excel.png" alt="Portada" width="80">
             <div class="porcentaje-progreso" style="width: 100%; background: #e0e0e0; border-radius: 5px; margin-top: 8px;">
               <div style="width: ${porcentaje}%; background: #0056b3; color: white; font-size: 12px; text-align: center; border-radius: 5px;">
                 ${porcentaje}%
@@ -192,8 +206,8 @@ document.addEventListener("DOMContentLoaded", () => {
           "beforeend",
           `
           <article class="capacitaciones-culminadas">
-            <h4>${curso.titulo}</h4>
-            <img src="${curso.imagen || 'img/curso_excel.png'}" alt="${curso.titulo}" width="80">
+            <h4>${escapar(curso.titulo)}</h4>
+            <img src="../img/curso_excel.png" alt="Portada" width="80">
           </article>
           `
         );

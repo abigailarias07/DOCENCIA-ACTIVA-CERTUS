@@ -1,3 +1,4 @@
+import { datos, exigirRol, imagenPrivada } from "../../JS/api.js";
 import { auth } from "../../JS/firebase-config.js";
 import {
   signInWithEmailAndPassword,
@@ -9,44 +10,6 @@ import {
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 
-const API_URL_USUARIOS = "http://localhost:3000/api/usuarios";
-
-// 1. DATOS DE CAPACITACIONES (EJEMPLO)
-const cursos = {
-  excel: {
-    nombre: "Excel Básico para Docentes", inicial: "X", tema: "excel", avance: 40,
-    descripcion: "Conocerás el entorno de Excel y sus principales herramientas para organizar información.",
-    clases: ["Fundamentos de Excel", "Fórmulas y funciones", "Gráficos y visualización", "Tablas y organización de datos"],
-    descripciones: [
-      "Conocerás el entorno de Excel, sus partes principales y las herramientas básicas para crear y administrar hojas de cálculo.",
-      "Aprenderás a utilizar fórmulas y funciones para realizar cálculos, procesar información y resolver tareas frecuentes de manera sencilla.",
-      "Descubrirás cómo crear gráficos y elegir la visualización adecuada para representar datos y comunicar resultados con claridad.",
-      "Aprenderás a organizar información en tablas, ordenar y filtrar datos para trabajar de forma más clara y eficiente."
-    ]
-  },
-  metodologias: {
-    nombre: "Metodologías Activas de Aprendizaje", inicial: "▶", tema: "metodos", avance: 100,
-    descripcion: "Revisa estrategias participativas para fortalecer la enseñanza y el aprendizaje.",
-    clases: ["Aprendizaje basado en proyectos", "Trabajo colaborativo", "Evaluación formativa"],
-    descripciones: [
-      "Conocerás cómo diseñar experiencias de aprendizaje a partir de retos y proyectos que conecten los contenidos con situaciones reales.",
-      "Revisarás estrategias para promover la participación, la comunicación y la construcción conjunta de conocimientos entre estudiantes.",
-      "Explorarás herramientas para recoger evidencias de aprendizaje, brindar retroalimentación y acompañar el progreso de tus estudiantes."
-    ]
-  },
-  powerpoint: {
-    nombre: "PowerPoint Profesional para Docentes", inicial: "P", tema: "powerpoint", avance: 40,
-    descripcion: "Aprende a diseñar presentaciones claras para acompañar tus clases.",
-    clases: ["Diseño de diapositivas", "Imágenes y diagramas", "Presentación final"],
-    descripciones: [
-      "Aprenderás a crear diapositivas ordenadas, aplicar diseños y organizar el contenido para comunicar tus ideas de manera efectiva.",
-      "Conocerás cómo incorporar imágenes, formas y diagramas para explicar conceptos y complementar visualmente tus clases.",
-      "Integrarás lo aprendido para preparar una presentación completa, clara y adecuada para una sesión educativa."
-    ]
-  }
-};
-
-// 2. FUNCIONES COMUNES
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const guardar = (clave, valor, sesion = false) => {
@@ -105,7 +68,7 @@ function buscarCapacitaciones() {
   });
 }
 
-// 3. INICIO DE SESIÓN, RECUPERACIÓN Y CAMBIO DE CONTRASEÑA (FIREBASE + MYSQL)
+// 3. INICIO DE SESIÓN, RECUPERACIÓN Y CAMBIO DE CONTRASEÑA (FIREBASE)
 function mostrarContrasena() {
   $$('[data-mostrar-clave]').forEach((boton) => boton.addEventListener("click", () => {
     const campo = document.getElementById(boton.dataset.mostrarClave);
@@ -142,35 +105,14 @@ function iniciarSesion() {
     avisar("#mensaje-login", "Verificando credenciales...", "#555");
 
     try {
-      // 1. Autenticar con Firebase Authentication
-      const credencial = await signInWithEmailAndPassword(auth, valor, clave.value);
-      const user = credencial.user;
-
-      // 2. Consultar datos y rol en MySQL (si el servidor está activo)
-      let datosDocente = {
-        uid: user.uid,
-        correo: user.email,
-        nombre: user.displayName || valor.split("@")[0],
-        rol: "docente"
-      };
-
-      try {
-        const resp = await fetch(`${API_URL_USUARIOS}/correo/${encodeURIComponent(valor)}`);
-        const data = await resp.json();
-        if (resp.ok && data.exito && data.usuario) {
-          if (data.usuario.rol && data.usuario.rol !== "docente") {
-            await signOut(auth);
-            avisar("#mensaje-login", "Esta cuenta pertenece a un Administrador. Ingresa por el portal administrativo.", "#d9534f");
-            return;
-          }
-          datosDocente = { ...datosDocente, ...data.usuario };
-        }
-      } catch {
-        console.warn("Servidor MySQL apagado: ingresando con sesión de Firebase.");
+      await signInWithEmailAndPassword(auth, valor, clave.value);
+      try { await exigirRol("docente"); }
+      catch (error) {
+        await signOut(auth);
+        avisar("#mensaje-login", error.message, "#d9534f");
+        return;
       }
-
       recordar.checked ? guardar("correo_docente_certus", valor) : quitar("correo_docente_certus");
-      guardar("sesion_docente_certus", JSON.stringify(datosDocente), true);
       location.assign("mis_capacitaciones.html");
     } catch (error) {
       console.error("Error login docente:", error.code);
@@ -225,129 +167,7 @@ function recuperarContrasena() {
 }
 
 // 4. DETALLE DE CURSO Y REPRODUCTOR
-function verDetalle() {
-  if (!$("#detalle-curso")) return;
-  const solicitado = new URLSearchParams(location.search).get("curso");
-  const codigo = Object.hasOwn(cursos, solicitado) ? solicitado : "excel";
-  const curso = cursos[codigo];
-  const lista = $("#lista-lecciones");
-  const tituloClase = $("#nombre-clase");
-  const descripcionClase = $("#descripcion-clase");
-  const botonVerClase = $("#ver-clase");
-  const portadaClase = $("#portada-clase");
-  const archivoReproductor = curso.avance === 100
-    ? "reproductor_completado.html"
-    : "reproductor_pendiente.html";
-
-  $("#titulo-curso").textContent = curso.nombre;
-  [["#portada-curso", "imagen-curso"], ["#portada-clase", "imagen-curso grande"]].forEach(([selector, estilo]) => {
-    $(selector).textContent = curso.inicial;
-    $(selector).className = `${estilo} ${curso.tema}`;
-  });
-  actualizarAvance("#barra-curso", "#porcentaje-curso", curso.avance);
-  document.title = `${curso.nombre} | CERTUS`;
-
-  const seleccionarClase = (numero) => {
-    tituloClase.textContent = curso.clases[numero];
-    descripcionClase.textContent = curso.descripciones?.[numero] || curso.descripcion;
-    portadaClase.textContent = curso.inicial;
-    botonVerClase.href = `${archivoReproductor}?curso=${codigo}&clase=${numero}`;
-
-    lista.querySelectorAll("a").forEach((enlace, indice) => {
-      const seleccionada = indice === numero;
-      enlace.classList.toggle("seleccionada", seleccionada);
-      if (seleccionada) enlace.setAttribute("aria-current", "true");
-      else enlace.removeAttribute("aria-current");
-    });
-  };
-
-  lista.replaceChildren();
-  curso.clases.forEach((nombre, numero) => {
-    const elemento = document.createElement("li");
-    const enlace = document.createElement("a");
-    enlace.href = `#clase-${numero + 1}`;
-    enlace.textContent = `${numero + 1}. ${nombre}`;
-    enlace.addEventListener("click", (evento) => {
-      evento.preventDefault();
-      seleccionarClase(numero);
-    });
-    elemento.append(enlace);
-    lista.append(elemento);
-  });
-
-  seleccionarClase(0);
-}
-
-function verClase() {
-  if (!$("#contenido-clase")) return;
-  const parametros = new URLSearchParams(location.search);
-  const completado = paginaActual() === "reproductor_completado.html";
-  const solicitado = parametros.get("curso");
-  const coincide = Object.hasOwn(cursos, solicitado) && (cursos[solicitado].avance === 100) === completado;
-  const codigo = coincide ? solicitado : (completado ? "metodologias" : "excel");
-  const curso = cursos[codigo];
-  const indice = Number(parametros.get("clase"));
-  const numero = Number.isInteger(indice) && indice >= 0 && indice < curso.clases.length ? indice : 0;
-  const archivo = completado ? "reproductor_completado.html" : "reproductor_pendiente.html";
-
-  $("#titulo-clase").textContent = curso.clases[numero];
-  $("#curso-clase").textContent = curso.nombre;
-  $("#volver-detalle").href = `detalle_curso.html?curso=${codigo}`;
-  actualizarAvance("#progreso-clase", "#porcentaje-clase", curso.avance);
-  [["#clase-anterior", numero - 1, numero === 0], ["#clase-siguiente", numero + 1, numero === curso.clases.length - 1]].forEach(([selector, indiceClase, oculto]) => {
-    const boton = $(selector);
-    boton.hidden = false;
-    boton.style.visibility = oculto ? "hidden" : "visible";
-    boton.style.pointerEvents = oculto ? "none" : "";
-    boton.setAttribute("aria-hidden", String(oculto));
-    boton.tabIndex = oculto ? -1 : 0;
-    boton.href = `${archivo}?curso=${codigo}&clase=${indiceClase}`;
-  });
-  if ($("#ir-constancia")) $("#ir-constancia").hidden = curso.avance !== 100;
-  document.title = `${curso.clases[numero]} | CERTUS`;
-}
-
-// 5. NOTIFICACIONES, PERFIL Y CAMBIO DE CONTRASEÑA DEL DOCENTE
-function notificaciones() {
-  const clave = "avisos_leidos_certus";
-  let leidos = [];
-  try { leidos = JSON.parse(leer(clave) || "[]"); } catch { /* Registro inexistente. */ }
-  if (!Array.isArray(leidos)) leidos = [];
-
-  const actualizar = () => {
-    $$('[data-aviso]').forEach((aviso) => {
-      const leido = leidos.includes(aviso.dataset.aviso);
-      aviso.classList.toggle("no-leido", !leido);
-      const boton = aviso.querySelector("button");
-      if (boton) { boton.disabled = leido; boton.textContent = leido ? "Leída" : "Marcar como leída"; }
-    });
-    const contador = $("#contador-avisos");
-    if (contador) {
-      const pendientes = 2 - ["curso", "constancia"].filter((id) => leidos.includes(id)).length;
-      contador.textContent = pendientes;
-      contador.hidden = pendientes === 0;
-    }
-  };
-
-  $$('[data-aviso]').forEach((aviso) => aviso.querySelector("button")?.addEventListener("click", () => {
-    if (!leidos.includes(aviso.dataset.aviso)) leidos.push(aviso.dataset.aviso);
-    guardar(clave, JSON.stringify(leidos));
-    actualizar();
-  }));
-  actualizar();
-}
-
-function perfil() {
-  const sesionRaw = leer("sesion_docente_certus", true);
-  let datosSesion = null;
-  if (sesionRaw) {
-    try {
-      datosSesion = JSON.parse(sesionRaw);
-    } catch {
-      datosSesion = { correo: sesionRaw, nombre: sesionRaw.split("@")[0] };
-    }
-  }
-
+function perfil(datosSesion) {
   if ($("#correo-perfil")) {
     $("#correo-perfil").textContent = datosSesion?.correo || "No hay una sesión iniciada";
   }
@@ -402,17 +222,6 @@ function perfil() {
           await reauthenticateWithCredential(userFirebase, credencial);
           await updatePassword(userFirebase, claveNueva);
 
-          if (datosSesion?.id) {
-            try {
-              await fetch(`${API_URL_USUARIOS}/${datosSesion.id}/password`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ claveActual, claveNueva })
-              });
-            } catch {
-              console.warn("Contraseña actualizada en Firebase (servidor MySQL apagado).");
-            }
-          }
 
           avisar("#mensaje-clave-docente", "¡Contraseña actualizada correctamente!", "#28a745");
           setTimeout(() => {
@@ -440,7 +249,6 @@ function perfil() {
     } catch (e) {
       console.warn("Error al cerrar sesión en Firebase:", e);
     }
-    quitar("sesion_docente_certus", true);
     location.assign("login.html");
   });
 }
@@ -453,12 +261,181 @@ function prepararNavegacion() {
   $("#imprimir-constancia")?.addEventListener("click", () => window.print());
 }
 
+function elemento(tag, texto, clase) {
+  const node = document.createElement(tag);
+  if (texto) node.textContent = texto;
+  if (clase) node.className = clase;
+  return node;
+}
+
+function enlace(texto, href) {
+  const node = elemento("a", texto, "boton");
+  node.href = href;
+  return node;
+}
+
+const detalle = id => "detalle_curso.html?curso=" + id;
+const constancia = id => "curso_completado.html?curso=" + id;
+const leccion = (id, clase) => "reproductor_pendiente.html?curso=" + id + "&clase=" + clase;
+
+async function listaCursos() {
+  const lista = $("#lista-capacitaciones");
+  const tabla = $(".tabla tbody");
+  if (!lista && !tabla) return;
+  const { capacitaciones } = await datos("/api/capacitaciones");
+  if (tabla) {
+    tabla.replaceChildren(...capacitaciones.filter(curso => curso.progreso === 100).map(curso => {
+      const fila = elemento("tr");
+      const celda = elemento("td");
+      celda.append(enlace("Ver constancia", constancia(curso.id)));
+      fila.append(elemento("td", curso.titulo), elemento("td", "Completado"), celda);
+      return fila;
+    }));
+    return;
+  }
+  lista.replaceChildren(...capacitaciones.map(curso => {
+    const tarjeta = elemento("article", "", "tarjeta-curso");
+    const portada = elemento("div", curso.portada ? "" : curso.titulo[0], "imagen-curso excel");
+    if (curso.portada) {
+      const img = elemento("img");
+      img.src = "../img/curso_excel.png";
+      img.alt = "";
+      img.width = 60;
+      portada.append(img);
+      imagenPrivada(img, curso.portada);
+    }
+    tarjeta.append(portada, elemento("h2", curso.titulo),
+      elemento("p", "Progreso: " + curso.progreso + "%"), enlace("Ver capacitación", detalle(curso.id)));
+    if (curso.progreso === 100) tarjeta.append(enlace("Ver constancia", constancia(curso.id)));
+    return tarjeta;
+  }));
+  if (!capacitaciones.length) lista.append(elemento("p", "Todavía no tienes capacitaciones asignadas."));
+  buscarCapacitaciones();
+}
+
+async function cursoActual() {
+  const pagina = paginaActual();
+  const esDetalle = Boolean($("#detalle-curso"));
+  const esClase = Boolean($("#contenido-clase"));
+  const esConstancia = pagina === "curso_completado.html";
+  if (!esDetalle && !esClase && !esConstancia) return;
+  const params = new URLSearchParams(location.search);
+  const id = params.get("curso");
+  if (!/^\d+$/.test(id ?? "")) throw new Error("Selecciona una capacitación.");
+  const endpoint = "/api/capacitaciones/" + id;
+  if (esConstancia) {
+    const { constancia: emitida } = await datos(endpoint + "/constancia", { method: "POST" });
+    $("#constancia .nombre").textContent = emitida.nombre;
+    $("#constancia .curso").textContent = emitida.titulo;
+    $(".descripcion.centrado").textContent = emitida.titulo + " · Progreso: 100%";
+    $("#constancia .aviso-constancia").textContent = "Código: " + emitida.codigo;
+    $("#constancia").hidden = $("#imprimir-constancia").hidden = false;
+    return;
+  }
+  const { curso, clases } = await datos(endpoint);
+  const avance = () => clases.length ? Math.floor(100 * clases.filter(clase => clase.completada).length / clases.length) : 0;
+  if (esDetalle) {
+    $("#titulo-curso").textContent = curso.titulo;
+    $("#descripcion-clase").textContent = curso.descripcion;
+    $("#nombre-clase").textContent = clases[0]?.titulo || "Sin clases";
+    $("#portada-clase").textContent = $("#portada-curso").textContent = curso.titulo[0];
+    actualizarAvance("#barra-curso", "#porcentaje-curso", avance());
+    $("#lista-lecciones").replaceChildren(...clases.map(clase => {
+      const item = elemento("li");
+      item.append(enlace(clase.titulo, leccion(id, clase.id)));
+      return item;
+    }));
+    $("#ver-clase").hidden = !clases.length;
+    if (clases.length) $("#ver-clase").href = leccion(id, (clases.find(clase => !clase.completada) ?? clases[0]).id);
+    return;
+  }
+  const pos = clases.findIndex(clase => String(clase.id) === params.get("clase"));
+  if (pos < 0) throw new Error("Clase no disponible.");
+  const clase = clases[pos];
+  $("#titulo-clase").textContent = clase.titulo;
+  $("#curso-clase").textContent = curso.titulo;
+  $("#volver-detalle").href = detalle(id);
+  for (const [selector, otra] of [["#clase-anterior", clases[pos - 1]], ["#clase-siguiente", clases[pos + 1]]]) {
+    $(selector).hidden = !otra;
+    if (otra) $(selector).href = leccion(id, otra.id);
+  }
+  const actualizar = () => {
+    actualizarAvance("#progreso-clase", "#porcentaje-clase", avance());
+    $("#ir-constancia").href = constancia(id);
+    $("#ir-constancia").hidden = avance() !== 100;
+  };
+  actualizar();
+  const video = new URL(clase.video_url).searchParams.get("v");
+  const frame = elemento("iframe");
+  frame.title = clase.titulo;
+  frame.width = "100%";
+  frame.height = "100%";
+  frame.allowFullscreen = true;
+  frame.src = "https://www.youtube.com/embed/" + encodeURIComponent(video) + "?enablejsapi=1&origin=" + encodeURIComponent(location.origin);
+  $(".pantalla-video").replaceChildren(frame);
+  const estado = elemento("p", "", "nota");
+  $(".pantalla-video").after(estado);
+  window.onYouTubeIframeAPIReady = () => {
+    new window.YT.Player(frame, { events: {
+      async onStateChange(event) {
+        try {
+          if (event.data === window.YT.PlayerState.PLAYING) await datos(endpoint + "/visualizar", { method: "POST" });
+          if (event.data === window.YT.PlayerState.ENDED) {
+            await datos(endpoint + "/clases/" + clase.id + "/progreso", { method: "PUT" });
+            clase.completada = true;
+            actualizar();
+          }
+        } catch (error) { estado.textContent = error.message; }
+      },
+      onError() { estado.textContent = "El video de YouTube no está disponible."; }
+    } });
+  };
+  const script = elemento("script");
+  script.src = "https://www.youtube.com/iframe_api";
+  script.onerror = () => { estado.textContent = "No se pudo conectar con YouTube."; };
+  document.head.append(script);
+}
+
+async function notificaciones() {
+  const lista = $("#lista-avisos");
+  const contador = $("#contador-avisos");
+  if (!lista && !contador) return;
+  const { notificaciones: avisos } = await datos("/api/notificaciones");
+  const contar = () => { if (contador) contador.textContent = avisos.filter(aviso => !aviso.leida).length; };
+  contar();
+  if (!lista) return;
+  lista.replaceChildren(...avisos.map(aviso => {
+    const item = elemento("li", "", aviso.leida ? "" : "no-leido");
+    const boton = elemento("button", aviso.leida ? "Leída" : "Marcar como leída", "boton suave");
+    boton.disabled = Boolean(aviso.leida);
+    boton.addEventListener("click", async () => {
+      try {
+        await datos("/api/notificaciones/" + aviso.id, { method: "PATCH" });
+        aviso.leida = true;
+        item.classList.remove("no-leido");
+        boton.textContent = "Leída";
+        boton.disabled = true;
+        contar();
+      } catch (error) { alert(error.message); }
+    });
+    item.append(elemento("p", aviso.mensaje), boton);
+    return item;
+  }));
+  if (!avisos.length) lista.append(elemento("li", "No tienes notificaciones."));
+}
+
+async function cargarPortal() {
+  try {
+    perfil(await exigirRol("docente"));
+    await Promise.all([listaCursos(), cursoActual(), notificaciones()]);
+  } catch (error) {
+    if (!auth.currentUser || [401, 403].includes(error.status)) location.replace("login.html");
+    else $("main")?.replaceChildren(elemento("p", error.message, "descripcion"));
+  }
+}
+
 prepararNavegacion();
-buscarCapacitaciones();
 mostrarContrasena();
 iniciarSesion();
 recuperarContrasena();
-verDetalle();
-verClase();
-notificaciones();
-perfil();
+if (!["login.html", "recuperar_contrasena.html"].includes(paginaActual())) cargarPortal();

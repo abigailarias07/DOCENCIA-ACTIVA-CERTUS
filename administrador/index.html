@@ -29,13 +29,9 @@
         Todos los derechos reservados.</p>
     </footer>
 
-    <script>
-        const sesion = localStorage.getItem("usuario_certus") ||
-                       sessionStorage.getItem("usuario_certus");
-
-        if (!sesion) {
-            window.location.href = "login.html";
-        }
+    <script type="module">
+        import { solicitarAdmin } from "../JS/api.js";
+        await solicitarAdmin();
     </script>
 
 </body>

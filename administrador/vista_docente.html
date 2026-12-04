@@ -32,6 +32,13 @@
         <p class="campo-dato" id="docente-dni">DNI del docente</p>
       </div>
 
+      <form id="editar-perfil-docente">
+        <label>Nombre <input name="nombre" maxlength="120" required></label>
+        <label>DNI <input name="dni" maxlength="24"></label>
+        <button type="submit">GUARDAR PERFIL</button>
+        <p role="status"></p>
+      </form>
+
       <!-- Botón dinámico: cambia entre DESHABILITAR PERFIL y HABILITAR PERFIL -->
       <button type="button" id="btn-estado-perfil" class="btn-deshabilitar">DESHABILITAR PERFIL</button>
     </aside>
@@ -45,7 +52,7 @@
         
         <div class="grupo-capacitacion" id="lista-asignadas">
           <h3>CAPACITACIONES ASIGNADAS</h3>
-          <!-- Aquí JS cargará las asignadas desde MySQL -->
+          <!-- Aquí JS cargará las asignadas desde la API -->
         </div>
         
         <hr>

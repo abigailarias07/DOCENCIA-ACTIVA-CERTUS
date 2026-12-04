@@ -1,6 +1,8 @@
+import { exigirRol } from "./api.js";
 import { auth } from "./firebase-config.js";
 import {
   signInWithEmailAndPassword,
+  signOut,
   sendPasswordResetEmail,
   setPersistence,
   browserLocalPersistence,
@@ -36,18 +38,6 @@ document.addEventListener("DOMContentLoaded", () => {
   // =========================================================
   // 1. VERIFICAR SI YA HAY UNA SESIÓN RECORDADA EN LA PC
   // =========================================================
-  const sesionGuardada = localStorage.getItem("usuario_certus");
-  if (sesionGuardada) {
-    try {
-      const usuario = JSON.parse(sesionGuardada);
-      if (usuario && usuario.rol === "administrador") {
-        window.location.href = "index.html";
-        return;
-      }
-    } catch (e) {
-      localStorage.removeItem("usuario_certus");
-    }
-  }
 
   // =========================================================
   // 2. CAMBIAR ENTRE TARJETA DE LOGIN Y RECUPERAR CONTRASEÑA
@@ -98,24 +88,14 @@ document.addEventListener("DOMContentLoaded", () => {
       );
 
       // Iniciar sesión en Firebase Authentication
-      const credencial = await signInWithEmailAndPassword(auth, correo, contrasenia);
-      const user = credencial.user;
-
-      // Guardamos los datos en el formato que ya usan tus páginas de administrador
-      const sesionUsuario = JSON.stringify({
-        id: user.uid,
-        nombre: user.displayName || "Administrador CERTUS",
-        correo: user.email,
-        dni: "",
-        rol: "administrador",
-        categoria: "administrador",
-        token: await user.getIdToken()
-      });
-
-      if (recordar) {
-        localStorage.setItem("usuario_certus", sesionUsuario);
-      } else {
-        sessionStorage.setItem("usuario_certus", sesionUsuario);
+      await signInWithEmailAndPassword(auth, correo, contrasenia);
+      try {
+        await exigirRol("administrador");
+      } catch (error) {
+        await signOut(auth);
+        mensajeLogin.style.color = "#d9534f";
+        mensajeLogin.textContent = error.message;
+        return;
       }
 
       mensajeLogin.style.color = "#28a745";

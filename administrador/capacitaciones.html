@@ -79,7 +79,7 @@
 
                 <!--
                     Las tarjetas de cursos
-                    se cargarán dinámicamente desde MySQL.
+                    se cargarán dinámicamente desde la API.
                 -->
 
             </div>
@@ -398,6 +398,25 @@
 
                 <hr>
 
+
+                <form id="gestionar-clase">
+                    <h3>Clases</h3>
+                    <select id="clase-editar" aria-label="Clase"></select>
+                    <input name="titulo" aria-label="Título de la clase" placeholder="Título de la clase" maxlength="150" required>
+                    <input name="video" type="url" aria-label="Enlace de YouTube" placeholder="Enlace de YouTube" required>
+                    <button type="submit">GUARDAR CLASE</button>
+                </form>
+                <form id="asignar-curso">
+                    <h3>Asignaciones</h3>
+                    <select name="docente" aria-label="Docente" required></select>
+                    <button type="submit">ASIGNAR CAPACITACIÓN</button>
+                </form>
+                <form id="notificar-curso">
+                    <h3>Notificaciones</h3>
+                    <input name="mensaje" aria-label="Mensaje" placeholder="Mensaje para los docentes asignados" maxlength="500" required>
+                    <button type="submit">ENVIAR NOTIFICACIÓN</button>
+                </form>
+                <p id="estado-gestion" role="status"></p>
 
                 <!-- VISUALIZACIONES -->
 

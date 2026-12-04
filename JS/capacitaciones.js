@@ -1,16 +1,14 @@
-const API_URL_CURSOS = "http://localhost:3000/api/capacitaciones";
+import { solicitarAdmin, solicitud, imagenPrivada, datos, json } from "./api.js";
+const API_URL_CURSOS = "/api/capacitaciones";
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
   // =========================================================
   // 1. VERIFICAR SESIÓN ACTIVA
   // =========================================================
-  const sesionRaw = localStorage.getItem("usuario_certus") || sessionStorage.getItem("usuario_certus");
-  if (!sesionRaw) {
-    window.location.href = "login.html";
-    return;
-  }
+  const perfil = await solicitarAdmin();
+  if (!perfil) return;
 
-  const usuarioActual = JSON.parse(sesionRaw);
+  const usuarioActual = perfil;
   const esAdmin = usuarioActual.rol === "administrador";
 
   // Referencias de vistas y botones de navegación
@@ -25,6 +23,56 @@ document.addEventListener("DOMContentLoaded", () => {
   // Si no es administrador, ocultamos el botón de crear capacitaciones
   if (!esAdmin && btnIrACrear) {
     btnIrACrear.style.display = "none";
+  }
+
+  const formClase = document.getElementById("gestionar-clase");
+  const clasesSelect = document.getElementById("clase-editar");
+  const formAsignar = document.getElementById("asignar-curso");
+  const formAviso = document.getElementById("notificar-curso");
+  const estadoGestion = document.getElementById("estado-gestion");
+  const cursoEdicion = () => "/api/capacitaciones/" + document.getElementById("edit-id-curso").value;
+  let clases = [];
+
+  function seleccionarClase() {
+    const clase = clases.find(item => String(item.id) === clasesSelect.value);
+    formClase.elements.titulo.value = clase?.titulo ?? "";
+    formClase.elements.video.value = clase?.video_url ?? "";
+  }
+
+  async function cargarGestion() {
+    const ruta = cursoEdicion();
+    const [{ clases: lecciones }, { docentes }] = await Promise.all([datos(ruta), datos("/api/docentes")]);
+    if (ruta !== cursoEdicion()) return;
+    clases = lecciones;
+    clasesSelect.replaceChildren(new Option("Nueva clase", ""), ...clases.map(clase => new Option(clase.titulo, clase.id)));
+    formAsignar.elements.docente.replaceChildren(new Option("Selecciona un docente", ""),
+      ...docentes.filter(docente => docente.activo).map(docente => new Option(docente.nombre, docente.id)));
+    seleccionarClase();
+  }
+
+  clasesSelect.addEventListener("change", seleccionarClase);
+  for (const [form, enviar] of [
+    [formClase, async () => {
+      const id = clasesSelect.value;
+      await datos(cursoEdicion() + "/clases" + (id ? "/" + id : ""), json(id ? "PUT" : "POST", {
+        titulo: formClase.elements.titulo.value, video: formClase.elements.video.value
+      }));
+      await cargarGestion();
+    }],
+    [formAsignar, () => datos(cursoEdicion() + "/asignaciones", json("POST", { usuarioId: formAsignar.elements.docente.value }))],
+    [formAviso, async () => {
+      await datos(cursoEdicion() + "/notificaciones", json("POST", { mensaje: formAviso.elements.mensaje.value }));
+      formAviso.reset();
+    }]
+  ]) {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const boton = form.querySelector("button");
+      boton.disabled = true;
+      try { await enviar(); estadoGestion.textContent = "Cambios guardados."; }
+      catch (error) { estadoGestion.textContent = error.message; }
+      finally { boton.disabled = false; }
+    });
   }
 
   // Referencias de Creación
@@ -106,11 +154,11 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // =========================================================
-  // 4. CARGAR CAPACITACIONES DESDE MYSQL (API REST - GET)
+  // 4. CARGAR CAPACITACIONES DESDE LA BASE DE DATOS (API REST - GET)
   // =========================================================
   async function cargarCapacitaciones() {
     try {
-      const respuesta = await fetch(API_URL_CURSOS);
+      const respuesta = await solicitud(API_URL_CURSOS);
       const datos = await respuesta.json();
 
       if (respuesta.ok && datos.exito) {
@@ -161,10 +209,10 @@ document.addEventListener("DOMContentLoaded", () => {
           : "";
 
       articulo.innerHTML = `
-        <img src="${curso.portada || '../img/curso_excel.png'}" alt="${curso.titulo}" width="100" style="cursor: pointer;">
+        <img src="../img/curso_excel.png" alt="Portada" width="100" style="cursor: pointer;">
         <div class="info-curso">
-          <h3>${curso.titulo} ${badgeEstado}</h3>
-          <p>${curso.descripcion}</p>
+          <h3><span></span> ${badgeEstado}</h3>
+          <p></p>
           <div style="display: flex; gap: 10px; margin-top: 8px;">
             <button type="button" class="btn-ver-clase">VER CLASE</button>
             ${esAdmin ? `<button type="button" class="btn-editar-curso">EDITAR</button>` : ""}
@@ -172,6 +220,9 @@ document.addEventListener("DOMContentLoaded", () => {
         </div>
       `;
 
+      articulo.querySelector("h3 span").textContent = curso.titulo;
+      articulo.querySelector("p").textContent = curso.descripcion;
+      imagenPrivada(articulo.querySelector("img"), curso.portada);
       // Evento para reproducir el video de YouTube en el sitio web
       const abrirReproductor = () => abrirModalVideo(curso);
       articulo.querySelector("img").addEventListener("click", abrirReproductor);
@@ -197,9 +248,9 @@ document.addEventListener("DOMContentLoaded", () => {
     iframeYoutube.src = obtenerYoutubeEmbedUrl(curso.video_url);
     modalVideo.showModal();
 
-    // Registramos en MySQL que este usuario visualizó el curso
+    // Registramos que este usuario visualizó el curso
     try {
-      await fetch(`${API_URL_CURSOS}/${curso.id}/visualizar`, {
+      await solicitud(`${API_URL_CURSOS}/${curso.id}/visualizar`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -234,7 +285,7 @@ document.addEventListener("DOMContentLoaded", () => {
     btnSubmit.textContent = "SUBIENDO...";
 
     try {
-      const respuesta = await fetch(API_URL_CURSOS, {
+      const respuesta = await solicitud(API_URL_CURSOS, {
         method: "POST",
         body: formData // Enviamos FormData para soportar la imagen de portada
       });
@@ -274,9 +325,11 @@ document.addEventListener("DOMContentLoaded", () => {
     tituloVisualizaciones.textContent = "DOCENTES QUE VISUALIZARON (Cargando...)";
     listaDocentesVieron.innerHTML = "";
     modalEditar.showModal();
+    estadoGestion.textContent = "";
+    cargarGestion().catch(error => { estadoGestion.textContent = error.message; });
 
     try {
-      const respuesta = await fetch(`${API_URL_CURSOS}/${curso.id}/visualizaciones`);
+      const respuesta = await solicitud(`${API_URL_CURSOS}/${curso.id}/visualizaciones`);
       const datos = await respuesta.json();
 
       if (respuesta.ok && datos.exito) {
@@ -306,7 +359,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const formData = new FormData(formEditarCurso);
 
     try {
-      const respuesta = await fetch(`${API_URL_CURSOS}/${cursoId}`, {
+      const respuesta = await solicitud(`${API_URL_CURSOS}/${cursoId}`, {
         method: "PUT",
         body: formData
       });
