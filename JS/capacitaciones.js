@@ -223,9 +223,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         <div class="info-curso">
           <h3><span></span> ${badgeEstado}</h3>
           <p></p>
-          <div style="display: flex; gap: 10px; margin-top: 8px;">
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px;">
             <button type="button" class="btn-ver-clase">VER CLASE</button>
-            ${esAdmin ? `<button type="button" class="btn-editar-curso">EDITAR</button>` : ""}
+            ${esAdmin ? `<button type="button" class="btn-editar-curso">EDITAR</button> <button type="button" class="btn-eliminar-curso">ELIMINAR</button>` : ""}
           </div>
         </div>
       `;
@@ -242,6 +242,20 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (esAdmin) {
         articulo.querySelector(".btn-editar-curso").addEventListener("click", () => {
           abrirModalEditar(curso);
+        });
+        articulo.querySelector(".btn-eliminar-curso").addEventListener("click", async (event) => {
+          if (!confirm(`¿Eliminar definitivamente la capacitación «${curso.titulo}»?`)) return;
+          const boton = event.currentTarget;
+          boton.disabled = true;
+          try {
+            await datos(API_URL_CURSOS + "/" + curso.id, { method: "DELETE" });
+            await cargarCapacitaciones();
+          } catch (error) {
+            alert(error.message);
+            if (error.status === 409) abrirModalEditar(curso);
+          } finally {
+            boton.disabled = false;
+          }
         });
       }
 

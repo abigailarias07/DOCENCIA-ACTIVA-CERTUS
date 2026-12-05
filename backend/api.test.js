@@ -71,6 +71,22 @@ test("roles, assignments, images, notifications and durable completion", async t
   })) form.set(key, value);
   const legacy = await request("/capacitaciones", 201, "admin", "POST", form);
   assert.equal((await request("/capacitaciones/" + legacy.id, 200, "admin")).clases.length, 1);
+  const removable = "/capacitaciones/" + legacy.id;
+  await request(removable + "/asignaciones", 200, "admin", "POST", { usuarioId: "docente" });
+  await request(removable + "/visualizar", 200, "docente", "POST");
+  await request(removable, 403, "docente", "DELETE");
+  await request(removable, 401, undefined, "DELETE");
+  const preflight = await fetch(base + "/api" + removable, { method: "OPTIONS", headers: {
+    Origin: "https://docencia-activa-certus.web.app", "Access-Control-Request-Method": "DELETE"
+  } });
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get("access-control-allow-methods"), /DELETE/);
+  await request(removable, 200, "admin", "DELETE");
+  await request(removable, 404, "admin", "GET");
+  await request(removable, 404, "admin", "DELETE");
+  for (const table of ["clases", "asignaciones", "visualizaciones", "notificaciones"]) {
+    assert.equal((await db.execute({ sql: "SELECT COUNT(*) AS total FROM " + table + " WHERE curso_id=?", args: [legacy.id] })).rows[0].total, 0);
+  }
   const video = "https://youtu.be/M7lc1UVf-VE";
   form.delete("video");
   form.set("clases", JSON.stringify([
@@ -87,6 +103,7 @@ test("roles, assignments, images, notifications and durable completion", async t
   assert.notEqual(initial[0].video_url, initial[1].video_url);
   const complete = clase => request(course + "/clases/" + clase.id + "/progreso", 200, "docente", "PUT");
   await complete(initial[0]);
+  await request(course, 409, "admin", "DELETE");
   assert.equal((await request("/capacitaciones", 200, "docente")).capacitaciones[0].progreso, 50);
   await close();
   db.close();
@@ -143,6 +160,15 @@ test("roles, assignments, images, notifications and durable completion", async t
   await complete(updated.at(-1));
   assert.equal((await request(course + "/constancia", 200, "docente", "POST")).constancia.codigo, first.constancia.codigo);
   assert.equal((await request("/capacitaciones", 200, "docente")).capacitaciones[0].progreso, 100);
+  form.set("estado", "cerrado");
+  form.delete("clases");
+  form.set("video", video);
+  await request(course, 200, "admin", "PUT", form);
+  assert.equal((await request(course, 200, "admin")).curso.estado, "cerrado");
+  assert.equal((await request(course + "/constancia", 200, "docente", "POST")).constancia.codigo, first.constancia.codigo);
+  await db.execute({ sql: "DELETE FROM progreso WHERE curso_id=?", args: [id] });
+  await request(course, 409, "admin", "DELETE");
+  assert.equal((await db.execute({ sql: "SELECT codigo FROM constancias WHERE curso_id=?", args: [id] })).rows[0].codigo, first.constancia.codigo);
   await request("/docentes/docente/estado", 200, "admin", "PATCH", { activo: 0 });
   await request("/me", 401, "docente");
   await request("/docentes/docente/estado", 200, "admin", "PATCH", { activo: 1 });

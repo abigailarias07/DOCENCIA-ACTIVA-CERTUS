@@ -93,7 +93,7 @@ export function createApi({ db, identity, origin, bootstrap }) {
     if (allowed) res.set({
       "Access-Control-Allow-Origin": req.get("origin"),
       "Access-Control-Allow-Headers": "Authorization, Content-Type",
-      "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, OPTIONS"
+      "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS"
     });
     if (req.method === "OPTIONS") return res.sendStatus(204);
     next();
@@ -299,6 +299,35 @@ export function createApi({ db, identity, origin, bootstrap }) {
         sql: "DELETE FROM archivos WHERE id=? AND NOT EXISTS (SELECT 1 FROM capacitaciones WHERE portada=?)",
         args: [previo.portada, previo.portada]
       });
+      await transaction.commit();
+    } finally { transaction.close(); }
+    ok(res);
+  });
+  app.delete("/api/capacitaciones/:id", administrator, async (req, res) => {
+    const id = integer(req.params.id);
+    const transaction = await db.transaction("write");
+    try {
+      const { rows: [curso] } = await transaction.execute({
+        sql: `SELECT portada, EXISTS (SELECT 1 FROM progreso WHERE curso_id = ?) OR
+          EXISTS (SELECT 1 FROM constancias WHERE curso_id = ?) AS tiene_historial
+          FROM capacitaciones WHERE id = ?`,
+        args: [id, id, id]
+      });
+      if (!curso) throw fail(404, "Capacitación no encontrada.");
+      if (curso.tiene_historial) {
+        throw fail(409, "Esta capacitación tiene progreso o constancias. Puedes cerrarla desde Editar para conservar el historial.");
+      }
+      await transaction.batch([
+        { sql: "DELETE FROM notificaciones WHERE curso_id = ?", args: [id] },
+        { sql: "DELETE FROM visualizaciones WHERE curso_id = ?", args: [id] },
+        { sql: "DELETE FROM asignaciones WHERE curso_id = ?", args: [id] },
+        { sql: "DELETE FROM clases WHERE curso_id = ?", args: [id] },
+        { sql: "DELETE FROM capacitaciones WHERE id = ?", args: [id] },
+        { sql: `DELETE FROM archivos WHERE id = ?
+          AND NOT EXISTS (SELECT 1 FROM capacitaciones WHERE portada = ?)
+          AND NOT EXISTS (SELECT 1 FROM usuarios WHERE foto = ?)`,
+          args: [curso.portada, curso.portada, curso.portada] }
+      ]);
       await transaction.commit();
     } finally { transaction.close(); }
     ok(res);
