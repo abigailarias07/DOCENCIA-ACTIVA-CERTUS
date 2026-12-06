@@ -295,12 +295,11 @@ async function listaCursos() {
   }
   lista.replaceChildren(...capacitaciones.map(curso => {
     const tarjeta = elemento("article", "", "tarjeta-curso");
-    const portada = elemento("div", curso.portada ? "" : curso.titulo[0], "imagen-curso excel");
+    const portada = elemento("div", curso.portada ? "" : curso.titulo[0], curso.portada ? "imagen-curso" : "imagen-curso excel");
     if (curso.portada) {
       const img = elemento("img");
       img.src = "../img/curso_excel.png";
       img.alt = "";
-      img.width = 60;
       portada.append(img);
       imagenPrivada(img, curso.portada);
     }
