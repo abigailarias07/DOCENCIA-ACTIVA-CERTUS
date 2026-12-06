@@ -43,6 +43,7 @@ p { margin-top: 0; }
 .navegacion a:hover, .navegacion a[aria-current="page"] { text-decoration: underline; }
 .acciones { gap: 13px; }
 .accion-icono { position: relative; display: inline-grid; place-items: center; width: 42px; height: 42px; border: 1px solid #8eb2e3; border-radius: 50%; color: white; text-decoration: none; font-size: 20px; }
+.accion-icono img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
 .contador { position: absolute; top: -5px; right: -5px; display: grid; place-items: center; min-width: 19px; height: 19px; padding: 0 3px; border-radius: 50%; background: #e84646; color: white; font-size: 11px; font-weight: 700; }
 .pie { padding: 18px; text-align: center; font-size: 13px; }
 

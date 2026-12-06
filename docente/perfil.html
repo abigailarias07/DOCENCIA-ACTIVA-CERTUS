@@ -25,6 +25,14 @@
     <h1>Mi perfil</h1>
     <section class="panel">
       <h2>Datos del docente</h2>
+      <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 18px;">
+        <img id="foto-perfil-docente" src="../img/docente.png" alt="Foto del docente" width="84" height="84" style="border-radius: 50%; object-fit: cover; cursor: pointer; border: 2px solid #dbe3f0;" title="Haz clic para cambiar tu foto">
+        <div>
+          <input type="file" id="input-foto-docente" accept="image/*" hidden>
+          <button type="button" class="boton suave" id="btn-cambiar-foto-docente">Cambiar foto</button>
+          <p class="mensaje" id="mensaje-foto-docente" role="status" style="margin: 6px 0 0;"></p>
+        </div>
+      </div>
       <dl class="datos-perfil">
         <dt>Perfil</dt><dd>Docente</dd>
         <dt>Nombre</dt><dd id="nombre-perfil">Cargando...</dd>

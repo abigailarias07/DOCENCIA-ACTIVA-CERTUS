@@ -1,4 +1,4 @@
-import { datos, exigirRol, imagenPrivada } from "../../JS/api.js";
+import { datos, exigirRol, imagenPrivada, solicitud } from "../../JS/api.js";
 import { auth } from "../../JS/firebase-config.js";
 import {
   signInWithEmailAndPassword,
@@ -173,6 +173,64 @@ function perfil(datosSesion) {
   }
   if ($("#nombre-perfil")) {
     $("#nombre-perfil").textContent = datosSesion?.nombre || "Docente Certus";
+  }
+
+  const iconoHeader = $('.accion-icono[href="perfil.html"]');
+  if (datosSesion?.foto && iconoHeader) {
+    const imgHeader = elemento("img");
+    imgHeader.alt = "Mi perfil";
+    iconoHeader.replaceChildren(imgHeader);
+    imagenPrivada(imgHeader, datosSesion.foto);
+  }
+
+  const imgFoto = $("#foto-perfil-docente");
+  const inputFoto = $("#input-foto-docente");
+  const btnFoto = $("#btn-cambiar-foto-docente");
+
+  if (datosSesion?.foto && imgFoto) {
+    imagenPrivada(imgFoto, datosSesion.foto);
+  }
+
+  if (imgFoto && inputFoto && btnFoto && datosSesion?.id) {
+    const abrirSelector = () => inputFoto.click();
+    imgFoto.addEventListener("click", abrirSelector);
+    btnFoto.addEventListener("click", abrirSelector);
+
+    inputFoto.addEventListener("change", async (e) => {
+      const archivo = e.target.files[0];
+      if (!archivo) return;
+
+      if (!archivo.type.startsWith("image/")) {
+        avisar("#mensaje-foto-docente", "Selecciona una imagen válida (JPG, PNG).", "#d9534f");
+        return;
+      }
+
+      avisar("#mensaje-foto-docente", "Subiendo foto...", "#555");
+      const formData = new FormData();
+      formData.append("foto", archivo);
+
+      try {
+        const respuesta = await solicitud(`/api/usuarios/${datosSesion.id}/foto`, {
+          method: "PUT",
+          body: formData
+        });
+        const resultado = await respuesta.json();
+        if (respuesta.ok && resultado.fotoUrl) {
+          await imagenPrivada(imgFoto, resultado.fotoUrl);
+          if (iconoHeader) {
+            const imgHeader = iconoHeader.querySelector("img") || elemento("img");
+            imgHeader.alt = "Mi perfil";
+            iconoHeader.replaceChildren(imgHeader);
+            await imagenPrivada(imgHeader, resultado.fotoUrl);
+          }
+          avisar("#mensaje-foto-docente", "Foto actualizada.", "#167d48");
+        } else {
+          avisar("#mensaje-foto-docente", resultado.mensaje || "No se pudo guardar la foto.", "#d9534f");
+        }
+      } catch {
+        avisar("#mensaje-foto-docente", "Error de conexión al subir la foto.", "#d9534f");
+      }
+    });
   }
 
   // Modal de cambio de contraseña dentro del perfil del docente
