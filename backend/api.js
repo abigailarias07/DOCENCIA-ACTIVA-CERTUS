@@ -249,7 +249,7 @@ export function createApi({ db, identity, origin, bootstrap }) {
         await transaction.execute({
           sql: `INSERT INTO notificaciones(usuario_id,curso_id,mensaje)
             SELECT usuario_id,curso_id,? FROM asignaciones WHERE curso_id=?`,
-          args: ["Nueva capacitación: " + fields[0], id]
+          args: ["Nueva capacitaciÃ³n: " + fields[0], id]
         });
       }
       await transaction.commit();
@@ -416,10 +416,17 @@ export function createApi({ db, identity, origin, bootstrap }) {
       AND NOT EXISTS (SELECT 1 FROM clases l WHERE l.curso_id=c.id AND NOT EXISTS
         (SELECT 1 FROM progreso p WHERE p.usuario_id=a.usuario_id AND p.curso_id=c.id AND p.clase_id=l.id))`,
     randomUUID(), req.user.nombre, req.user.id, id);
-    const certificate = await one(`SELECT co.* FROM constancias co WHERE co.usuario_id=? AND co.curso_id=?
+
+    const certificate = await one(`SELECT co.codigo, co.usuario_id, co.curso_id, co.fecha,
+      u.nombre AS nombre, c.titulo AS titulo
+      FROM constancias co
+      JOIN usuarios u ON u.id = co.usuario_id
+      JOIN capacitaciones c ON c.id = co.curso_id
+      WHERE co.usuario_id=? AND co.curso_id=?
       AND NOT EXISTS (SELECT 1 FROM clases l WHERE l.curso_id=co.curso_id AND NOT EXISTS
         (SELECT 1 FROM progreso p WHERE p.usuario_id=co.usuario_id AND p.curso_id=l.curso_id AND p.clase_id=l.id))`,
     req.user.id, id);
+
     if (!certificate) throw fail(409, "Completa todas las clases para obtener la constancia.");
     ok(res, { constancia: certificate });
   });

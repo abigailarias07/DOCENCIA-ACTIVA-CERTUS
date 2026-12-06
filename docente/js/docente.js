@@ -280,7 +280,6 @@ function perfil(datosSesion) {
           await reauthenticateWithCredential(userFirebase, credencial);
           await updatePassword(userFirebase, claveNueva);
 
-
           avisar("#mensaje-clave-docente", "¡Contraseña actualizada correctamente!", "#28a745");
           setTimeout(() => {
             modalClave.close();
@@ -342,7 +341,16 @@ async function listaCursos() {
   if (!lista && !tabla) return;
   const { capacitaciones } = await datos("/api/capacitaciones");
   if (tabla) {
-    tabla.replaceChildren(...capacitaciones.filter(curso => curso.progreso === 100).map(curso => {
+    const completados = capacitaciones.filter(curso => curso.progreso === 100);
+    if (!completados.length) {
+      const fila = elemento("tr");
+      const celda = elemento("td", "Aún no tienes constancias disponibles. Completa una capacitación al 100%.");
+      celda.colSpan = 3;
+      fila.append(celda);
+      tabla.replaceChildren(fila);
+      return;
+    }
+    tabla.replaceChildren(...completados.map(curso => {
       const fila = elemento("tr");
       const celda = elemento("td");
       celda.append(enlace("Ver constancia", constancia(curso.id)));
@@ -370,7 +378,7 @@ async function listaCursos() {
   buscarCapacitaciones();
 }
 
-async function cursoActual() {
+async function cursoActual(datosSesion) {
   const pagina = paginaActual();
   const esDetalle = Boolean($("#detalle-curso"));
   const esClase = Boolean($("#contenido-clase"));
@@ -378,17 +386,27 @@ async function cursoActual() {
   if (!esDetalle && !esClase && !esConstancia) return;
   const params = new URLSearchParams(location.search);
   const id = params.get("curso");
-  if (!/^\d+$/.test(id ?? "")) throw new Error("Selecciona una capacitación.");
-  const endpoint = "/api/capacitaciones/" + id;
+
   if (esConstancia) {
-    const { constancia: emitida } = await datos(endpoint + "/constancia", { method: "POST" });
-    $("#constancia .nombre").textContent = emitida.nombre;
-    $("#constancia .curso").textContent = emitida.titulo;
-    $(".descripcion.centrado").textContent = emitida.titulo + " · Progreso: 100%";
-    $("#constancia .aviso-constancia").textContent = "Código: " + emitida.codigo;
+    let cursoId = id;
+    if (!/^\d+$/.test(cursoId ?? "")) {
+      const { capacitaciones } = await datos("/api/capacitaciones");
+      const completado = capacitaciones.find(c => c.progreso === 100);
+      if (!completado) throw new Error("Aún no tienes cursos completados al 100% para generar una constancia.");
+      cursoId = String(completado.id);
+    }
+    const { constancia: emitida } = await datos("/api/capacitaciones/" + cursoId + "/constancia", { method: "POST" });
+    $("#constancia .nombre").textContent = emitida.nombre || datosSesion?.nombre || "Docente CERTUS";
+    $("#constancia .curso").textContent = emitida.titulo || "Capacitación CERTUS";
+    $(".descripcion.centrado").textContent = `${emitida.titulo} · Progreso: 100%`;
+    $("#constancia .aviso-constancia").textContent = `Código de verificación: ${emitida.codigo}`;
+    document.title = `Constancia - ${emitida.titulo} | CERTUS`;
     $("#constancia").hidden = $("#imprimir-constancia").hidden = false;
     return;
   }
+
+  if (!/^\d+$/.test(id ?? "")) throw new Error("Selecciona una capacitación.");
+  const endpoint = "/api/capacitaciones/" + id;
   const { curso, clases } = await datos(endpoint);
   const avance = () => clases.length ? Math.floor(100 * clases.filter(clase => clase.completada).length / clases.length) : 0;
   if (esDetalle) {
@@ -486,8 +504,9 @@ async function notificaciones() {
 
 async function cargarPortal() {
   try {
-    perfil(await exigirRol("docente"));
-    await Promise.all([listaCursos(), cursoActual(), notificaciones()]);
+    const datosSesion = await exigirRol("docente");
+    perfil(datosSesion);
+    await Promise.all([listaCursos(), cursoActual(datosSesion), notificaciones()]);
   } catch (error) {
     if (!auth.currentUser || [401, 403].includes(error.status)) location.replace("login.html");
     else $("main")?.replaceChildren(elemento("p", error.message, "descripcion"));
