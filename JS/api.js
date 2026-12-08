@@ -1,8 +1,7 @@
-import { auth } from "./firebase-config.js";
+import { auth, usarEmulador } from "./firebase-config.js";
 
 const productionApi = "https://api-production-b830a915.up.railway.app";
-const base = ["localhost", "127.0.0.1"].includes(location.hostname)
-  ? "http://localhost:3000" : productionApi;
+const base = usarEmulador ? "http://127.0.0.1:3000" : productionApi;
 
 export async function solicitud(path, options = {}) {
   await auth.authStateReady();

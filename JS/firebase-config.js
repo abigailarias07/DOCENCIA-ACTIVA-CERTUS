@@ -9,9 +9,15 @@ const firebaseConfig = {
   appId: "1:972536389589:web:52780515f069512a79275c"
 };
 
-const app = initializeApp(firebaseConfig);
+const local = ["localhost", "127.0.0.1"].includes(location.hostname);
+const modo = new URLSearchParams(location.search).get("emulador");
+if (local && (modo === "1" || modo === "0")) {
+  sessionStorage.setItem("certus-emulador", modo);
+}
+export const usarEmulador = local && sessionStorage.getItem("certus-emulador") === "1";
+const app = usarEmulador ? initializeApp(firebaseConfig, "certus-emulador") : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 
-if (["localhost", "127.0.0.1"].includes(location.hostname)) {
+if (usarEmulador) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099");
 }
